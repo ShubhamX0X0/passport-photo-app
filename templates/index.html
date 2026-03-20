@@ -3,7 +3,6 @@
 <head>
   <meta charset="UTF-8" />
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/emailjs-com@3/dist/email.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -48,7 +47,7 @@
   <!-- Beta Banner -->
   <div class="bg-yellow-500 text-black py-2 px-4 font-medium text-center text-sm sm:text-base shadow-md">
     <marquee behavior="scroll" direction="left" scrollamount="5">
-      🚧 This site is currently in beta. If you encounter any issues, please use the feedback form below to report them. Thank you!
+      🚧 This site is currently in beta. If you encounter any issues, please refresh or try again later. Thank you!
     </marquee>
   </div>
 
@@ -178,25 +177,6 @@
     </div>
   </div>
 
-  <!-- Feedback Button -->
-  <button id="feedbackBtn" class="fixed bottom-5 right-5 bg-red-500 hover:bg-red-600 text-white font-bold py-3 px-5 rounded-full shadow-lg transition-all transform hover:rotate-12">
-    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/>
-    </svg>
-  </button>
-
-  <!-- Feedback Modal -->
-  <div id="feedbackModal" class="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-20 hidden">
-    <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-2xl p-8 max-w-md w-full relative">
-      <button id="closeModal" class="absolute top-4 right-4 text-gray-400 hover:text-white text-2xl">&times;</button>
-      <h2 class="text-2xl font-bold mb-4">Feedback / Bug Report</h2>
-      <form id="feedbackForm" class="space-y-4">
-        <input type="text" name="contact" placeholder="Your Contact (Email or Phone)" required class="w-full bg-gray-700 border border-gray-600 rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-blue-500"/>
-        <textarea name="message" placeholder="Describe your issue or suggestion..." required rows="4" class="w-full bg-gray-700 border border-gray-600 rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
-        <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-lg transition-all">Submit</button>
-      </form>
-    </div>
-  </div>
 
   <!-- Notification -->
   <div id="notification" class="fixed bottom-1/2 right-5 text-white py-2 px-4 rounded-lg shadow-lg transform translate-x-[120%] transition-transform duration-500 z-50">
@@ -205,7 +185,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/particles.js@2.0.0/particles.min.js"></script>
   <script>
-    emailjs.init("XJqjmVHK4ISEX0Zam");
 
     particlesJS('particles-js', {
       particles: {
@@ -250,10 +229,6 @@
     const cancelCropBtn = document.getElementById('cancelCropBtn');
     const notification = document.getElementById('notification');
     const notifMsg = document.getElementById('notification-message');
-    const feedbackBtn = document.getElementById('feedbackBtn');
-    const feedbackModal = document.getElementById('feedbackModal');
-    const closeModal = document.getElementById('closeModal');
-    const feedbackForm = document.getElementById('feedbackForm');
 
     // ---- Notifications ----
     function showNotification(msg, isError = true) {
@@ -493,32 +468,3 @@ if (countrySelect) {
           generateBtn.disabled = false;
         });
     });
-
-    // ---- Feedback ----
-    feedbackBtn.addEventListener('click', () => feedbackModal.classList.remove('hidden'));
-    closeModal.addEventListener('click', () => feedbackModal.classList.add('hidden'));
-    feedbackForm.addEventListener('submit', e => {
-      e.preventDefault();
-      const contact = feedbackForm.contact.value.trim();
-      const message = feedbackForm.message.value.trim();
-      if (!contact || !message) { showNotification("Please fill out all fields."); return; }
-      const btn = feedbackForm.querySelector('button[type="submit"]');
-      btn.disabled = true; btn.textContent = 'Submitting...';
-      emailjs.send("service_aoewzsq", "template_hbw13lt", {
-        contact, message,
-        user_agent: navigator.userAgent,
-        time: new Date().toLocaleString()
-      }).then(() => {
-        showNotification("Feedback submitted. Thank you!", false);
-        feedbackModal.classList.add('hidden');
-        feedbackForm.reset();
-      }).catch(err => {
-        console.error(err);
-        showNotification("Failed to send feedback. Please try again.");
-      }).finally(() => {
-        btn.disabled = false; btn.textContent = 'Submit';
-      });
-    });
-  </script>
-</body>
-</html>
