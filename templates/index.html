@@ -82,30 +82,70 @@
       </div>
 
       <!-- Advanced Options -->
-      <div class="mt-8 space-y-4">
-        <div class="text-center">
-          <button id="toggleAdvanced" class="text-blue-400 hover:text-blue-300 transition-all text-sm">Advanced Options</button>
-        </div>
-        <div id="advancedOptions" class="hidden bg-gray-900/50 p-6 rounded-lg border border-gray-700">
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-left">
-            <div>
-              <label class="block mb-1 text-sm font-medium">Width (px)</label>
-              <input type="number" id="width" value="390" class="w-full bg-gray-700 border border-gray-600 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-blue-500"/>
-            </div>
-            <div>
-              <label class="block mb-1 text-sm font-medium">Height (px)</label>
-              <input type="number" id="height" value="480" class="w-full bg-gray-700 border border-gray-600 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-blue-500"/>
-            </div>
-            <div>
-              <label class="block mb-1 text-sm font-medium">Spacing (px)</label>
-              <input type="number" id="spacing" value="10" class="w-full bg-gray-700 border border-gray-600 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-blue-500"/>
-            </div>
-            <div>
-              <label class="block mb-1 text-sm font-medium">Border (px)</label>
-              <input type="number" id="border" value="2" class="w-full bg-gray-700 border border-gray-600 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-blue-500"/>
-            </div>
-          </div>
-        </div>
+<div class="mt-8 space-y-4">
+  <div class="text-center">
+    <button id="toggleAdvanced" class="text-blue-400 hover:text-blue-300 transition-all text-sm">
+      Advanced Options
+    </button>
+  </div>
+
+  <div id="advancedOptions" class="hidden bg-gray-900/50 p-6 rounded-lg border border-gray-700">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-left">
+
+      <!-- ✅ Country Selector -->
+      <div>
+        <label class="block mb-1 text-sm font-medium">Select Country</label>
+        <select id="country" class="w-full bg-gray-700 border border-gray-600 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="custom">Custom</option>
+          <option value="india">India (35x45 mm)</option>
+          <option value="usa">USA (2x2 inch)</option>
+          <option value="uk">UK (35x45 mm)</option>
+        </select>
+      </div>
+
+      <!-- Width -->
+      <div>
+        <label class="block mb-1 text-sm font-medium">Width (px)</label>
+        <input type="number" id="width" value="390"
+          class="w-full bg-gray-700 border border-gray-600 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-blue-500"/>
+      </div>
+
+      <!-- Height -->
+      <div>
+        <label class="block mb-1 text-sm font-medium">Height (px)</label>
+        <input type="number" id="height" value="480"
+          class="w-full bg-gray-700 border border-gray-600 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-blue-500"/>
+      </div>
+
+      <!-- Spacing -->
+      <div>
+        <label class="block mb-1 text-sm font-medium">Spacing (px)</label>
+        <input type="number" id="spacing" value="10"
+          class="w-full bg-gray-700 border border-gray-600 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-blue-500"/>
+      </div>
+
+      <!-- Border -->
+      <div>
+        <label class="block mb-1 text-sm font-medium">Border (px)</label>
+        <input type="number" id="border" value="2"
+          class="w-full bg-gray-700 border border-gray-600 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-blue-500"/>
+      </div>
+
+      <!-- ✅ Background Color -->
+
+      <!-- ✅ NEW FEATURE -->
+      <div>
+        <label class="block mb-1 text-sm font-medium">Background Color</label>
+        <select id="bg_color" class="w-full bg-gray-700 border border-gray-600 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="white">White</option>
+          <option value="lightgray">Light Grey</option>
+          <option value="lightblue">Light Blue</option>
+        </select>
+      </div>
+
+    </div>
+  </div>
+</div>
 
         <!-- Action Buttons -->
         <div class="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
@@ -369,6 +409,29 @@
       advancedOptions.style.display = visible ? 'none' : 'block';
       toggleAdvanced.textContent = visible ? 'Advanced Options' : 'Hide Advanced Options';
     });
+    
+    // ---- Country Size Logic ----
+const countrySelect = document.getElementById("country");
+
+if (countrySelect) {
+  countrySelect.addEventListener("change", () => {
+    const widthInput = document.getElementById("width");
+    const heightInput = document.getElementById("height");
+
+    if (countrySelect.value === "india") {
+      widthInput.value = 413;
+      heightInput.value = 531;
+    } 
+    else if (countrySelect.value === "usa") {
+      widthInput.value = 600;
+      heightInput.value = 600;
+    } 
+    else if (countrySelect.value === "uk") {
+      widthInput.value = 413;
+      heightInput.value = 531;
+    }
+  });
+}
 
     // ---- Generate PDF ----
     generateBtn.addEventListener('click', () => {
@@ -387,6 +450,12 @@
       formData.append('height', document.getElementById('height').value);
       formData.append('spacing', document.getElementById('spacing').value);
       formData.append('border', document.getElementById('border').value);
+      
+      // ✅ ADD THIS (VERY IMPORTANT)
+      const bgColorElement = document.getElementById('bg_color');
+      if (bgColorElement) {
+        formData.append('bg_color', bgColorElement.value);
+      }
 
       loading.classList.remove('hidden');
       generateBtn.disabled = true;

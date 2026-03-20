@@ -1,12 +1,13 @@
 from flask import Flask, request, render_template, send_file
 from PIL import Image, ImageOps
 from io import BytesIO
-from dotenv import load_dotenv
 import requests
 import cloudinary
 import cloudinary.uploader
 import cloudinary.utils
 import os
+import cv2
+import numpy as np
 
 app = Flask(__name__)
 
@@ -24,75 +25,40 @@ def index():
     return render_template("index.html")
 
 
-def process_single_image(input_image_bytes):
-    """Remove background, enhance, and return a ready-to-paste passport PIL image."""
-    # Step 1: Background removal
-    response = requests.post(
-        "https://api.remove.bg/v1.0/removebg",
-        files={"image_file": input_image_bytes},
-        data={"size": "auto"},
-        headers={"X-Api-Key": REMOVE_BG_API_KEY},
+def auto_crop_face(image):
+    # Convert PIL to OpenCV format
+    img = np.array(image)
+    gray = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
+
+    # Load face detector
+    face_cascade = cv2.CascadeClassifier(
+        cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
     )
 
-    if response.status_code != 200:
-        try:
-            error_info = response.json()
-            if error_info.get("errors"):
-                error_code = error_info["errors"][0].get("code", "unknown_error")
-                raise ValueError(f"bg_removal_failed:{error_code}:{response.status_code}")
-        except ValueError:
-            raise
-        except Exception:
-            pass
-        raise ValueError(f"bg_removal_failed:unknown:{response.status_code}")
+    faces = face_cascade.detectMultiScale(gray, 1.3, 5)
 
-    bg_removed = BytesIO(response.content)
-    img = Image.open(bg_removed)
+    if len(faces) == 0:
+        return image  # no face → return original
 
-    if img.mode in ("RGBA", "LA"):
-        background = Image.new("RGB", img.size, (255, 255, 255))
-        background.paste(img, mask=img.split()[-1])
-        processed_img = background
-    else:
-        processed_img = img.convert("RGB")
+    # Take first face
+    (x, y, w, h) = faces[0]
 
-    # Step 2: Upload to Cloudinary
-    buffer = BytesIO()
-    processed_img.save(buffer, format="PNG")
-    buffer.seek(0)
-    upload_result = cloudinary.uploader.upload(buffer, resource_type="image")
-    image_url = upload_result.get("secure_url")
-    public_id = upload_result.get("public_id")
+    # Expand crop area (important for passport)
+    padding_x = int(w * 0.5)
+    padding_y = int(h * 0.7)
 
-    if not image_url:
-        raise ValueError("cloudinary_upload_failed")
+    x1 = max(0, x - padding_x)
+    y1 = max(0, y - padding_y)
+    x2 = min(img.shape[1], x + w + padding_x)
+    y2 = min(img.shape[0], y + h + padding_y)
 
-    # Step 3: Enhance via Cloudinary AI
-    enhanced_url = cloudinary.utils.cloudinary_url(
-        public_id,
-        transformation=[
-            {"effect": "gen_restore"},
-            {"quality": "auto"},
-            {"fetch_format": "auto"},
-        ],
-    )[0]
+    cropped = img[y1:y2, x1:x2]
 
-    enhanced_img_data = requests.get(enhanced_url).content
-    img = Image.open(BytesIO(enhanced_img_data))
-
-    if img.mode in ("RGBA", "LA"):
-        background = Image.new("RGB", img.size, (255, 255, 255))
-        background.paste(img, mask=img.split()[-1])
-        passport_img = background
-    else:
-        passport_img = img.convert("RGB")
-
-    return passport_img
-
+    return Image.fromarray(cropped)
 
 @app.route("/process", methods=["POST"])
 def process():
-    print("==== /process endpoint hit ====")
+    print("PROCESS FUNCTION CALLED")
 
     # Layout settings
     passport_width = int(request.form.get("width", 390))
@@ -104,12 +70,11 @@ def process():
     horizontal_gap = 10
     a4_w, a4_h = 2480, 3508
 
-    # Collect images and their copy counts
-    # Supports: image_0, image_1, ... and copies_0, copies_1, ...
-    # Also supports legacy single: image + copies
-    images_data = []
+    # ✅ Background color
+    bg_color = request.form.get("bg_color", "white")
 
-    # Multi-image mode
+    # Collect images
+    images_data = []
     i = 0
     while f"image_{i}" in request.files:
         file = request.files[f"image_{i}"]
@@ -117,7 +82,6 @@ def process():
         images_data.append((file.read(), copies))
         i += 1
 
-    # Fallback to single image mode
     if not images_data and "image" in request.files:
         file = request.files["image"]
         copies = int(request.form.get("copies", 6))
@@ -126,62 +90,71 @@ def process():
     if not images_data:
         return "No image uploaded", 400
 
-    print(f"DEBUG: Processing {len(images_data)} image(s)")
-
-    # Process all images
+    # Process images
     passport_images = []
-    for idx, (img_bytes, copies) in enumerate(images_data):
-        print(f"DEBUG: Processing image {idx + 1} with {copies} copies")
+
+    for img_bytes, copies in images_data:
         try:
-            img = process_single_image(img_bytes)
+            img = Image.open(BytesIO(img_bytes))
+            img = auto_crop_face(img)
+
+            # Handle transparency
+            if img.mode in ("RGBA", "LA"):
+                background = Image.new("RGB", img.size, bg_color)
+                background.paste(img, mask=img.split()[-1])
+                img = background
+            else:
+                img = img.convert("RGB")
+
+            # Resize + border
             img = img.resize((passport_width, passport_height), Image.LANCZOS)
             img = ImageOps.expand(img, border=border, fill="black")
+
             passport_images.append((img, copies))
-        except ValueError as e:
-            err_str = str(e)
-            if "410" in err_str or "face" in err_str.lower():
-                return {"error": "face_detection_failed"}, 410
-            elif "429" in err_str or "quota" in err_str.lower():
-                return {"error": "quota_exceeded"}, 429
-            else:
-                print(err_str)
-                return {"error": err_str}, 500
-                
+
+        except Exception as e:
+            print("ERROR:", str(e))
+            return {"error": "processing_failed"}, 500
 
     paste_w = passport_width + 2 * border
     paste_h = passport_height + 2 * border
 
-    # Build all pages
+    # ✅ CALCULATE CENTER GRID
+    photos_per_row = (a4_w - 2 * margin_x) // (paste_w + horizontal_gap)
+    total_row_width = photos_per_row * paste_w + (photos_per_row - 1) * horizontal_gap
+    start_x = (a4_w - total_row_width) // 2
+
+    # Create pages
     pages = []
-    current_page = Image.new("RGB", (a4_w, a4_h), "white")
-    x, y = margin_x, margin_y
+    current_page = Image.new("RGB", (a4_w, a4_h), bg_color)
+    x, y = start_x, margin_y
 
     def new_page():
         nonlocal current_page, x, y
         pages.append(current_page)
-        current_page = Image.new("RGB", (a4_w, a4_h), "white")
-        x, y = margin_x, margin_y
+        current_page = Image.new("RGB", (a4_w, a4_h), bg_color)
+        x, y = start_x, margin_y
 
     for passport_img, copies in passport_images:
         for _ in range(copies):
-            # Move to next row if needed
-            if x + paste_w > a4_w - margin_x:
-                x = margin_x
+
+            # Move to next row
+            if x + paste_w > a4_w:
+                x = start_x
                 y += paste_h + spacing
 
-            # Move to next page if needed
+            # Move to next page
             if y + paste_h > a4_h - margin_y:
                 new_page()
 
             current_page.paste(passport_img, (x, y))
-            print(f"DEBUG: Placed at x={x}, y={y}")
             x += paste_w + horizontal_gap
 
     pages.append(current_page)
-    print(f"DEBUG: Total pages = {len(pages)}")
 
-    # Export multi-page PDF
+    # Export PDF
     output = BytesIO()
+
     if len(pages) == 1:
         pages[0].save(output, format="PDF", dpi=(300, 300))
     else:
@@ -190,16 +163,16 @@ def process():
             format="PDF",
             dpi=(300, 300),
             save_all=True,
-            append_images=pages[1:],
+            append_images=pages[1:]
         )
+
     output.seek(0)
-    print("DEBUG: Returning PDF to client")
 
     return send_file(
         output,
         mimetype="application/pdf",
         as_attachment=True,
-        download_name="passport-sheet.pdf",
+        download_name="passport-sheet.pdf"
     )
 
 
